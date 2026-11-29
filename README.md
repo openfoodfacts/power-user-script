@@ -1,6 +1,10 @@
 # power-user-script
 User script for your browser, to empower [Open Food Facts](https://world.openfoodfacts.org/)  contribution. Power User Script is a kind of laboratory, to explore new features before they can get into Open Food Facts.
 
+* It only works with the classic version of Open Food Facts Web
+* Our real vision is to integrate the useful features directly in the Web and Mobile version, in a user-friendly and configurable way to avoid overwhelming regular users.
+* Special focus should be on Explorer https://github.com/openfoodfacts/openfoodfacts-explorer
+
 ## Features
 * keyboard shortcuts to different pages: product edition (e), product JSON (a), view mode (v), etc.
 * styling improvements via CSS: barcode highlighted, fields highlighted, etc.
