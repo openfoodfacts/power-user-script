@@ -720,6 +720,21 @@ textarea.monospace {
                 .append(' <span id="pricesLink" class="productLink">[<a href="' + pricesLink +
                         '">prices</a>] (<span id="pricesLinkStatus"></span>)');
 
+            // Open the logo crops for this public product in Hunger Games.
+            if (pageType === "product view" && /^\d+$/.test(code) &&
+                /^(?:world|[a-z]{2})(?:-[a-z]{2})?\.openfoodfacts\.org$/.test(location.hostname)) {
+                const logoSearch = new URL("https://hunger.openfoodfacts.org/logos/search");
+                logoSearch.searchParams.set("barcode", code);
+                const logoLink = $("<a>", {
+                    href: logoSearch.href,
+                    text: "View detected logo crops",
+                    referrerpolicy: "no-referrer"
+                });
+                $("#barcode_paragraph").append(" ", $("<span>", {
+                    class: "productLink"
+                }).append("[", logoLink, "]"));
+            }
+
             // Link to .pro.openfoodfacts.org
             //var proLink = 'https://off:off@world.pro.openfoodfacts.org/product/' + code;
             var proLink = 'https://world.pro.openfoodfacts.org/product/' + code;
