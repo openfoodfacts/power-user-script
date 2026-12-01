@@ -546,21 +546,34 @@ textarea.monospace {
 .ul[id^='products_'].search_results a.with_barcode { margin-top: 0; padding-top: 0; }
 
 /* ----------------- Mass Edit (moderators only) ------------------------- */
+.pus_mass_card_bar {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    padding: 2px 6px;
+    background-color: #f8f6f2;
+    border-bottom: 1px solid #e0ddd7;
+    border-radius: 4px 4px 0 0;
+    box-sizing: border-box;
+}
 .pus_mass_checkbox {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    z-index: 10;
-    transform: scale(1.3);
+    margin: 0 !important;
+    transform: scale(1.2);
     cursor: pointer;
 }
 .pus_mass_button {
     position: fixed;
     top: 35px;
     right: 20px;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    box-sizing: border-box !important;
+    border-radius: 50% !important;
     background-color: #ffffff;
     color: #341100;
     border: 2px solid #341100;
@@ -570,6 +583,11 @@ textarea.monospace {
     cursor: pointer;
     z-index: 9999;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.pus_mass_button .material-icons {
+    font-size: 24px;
+    line-height: 1;
+    display: block;
 }
 .pus_mass_button.active {
     background-color: #341100;
@@ -612,12 +630,14 @@ textarea.monospace {
     background-color: #341100;
     border: none;
     color: #ffffff;
-    padding: 6px 12px;
+    padding: 6px 12px !important;
     text-align: center;
     font-size: 13px;
-    margin: 4px 2px;
+    font-weight: normal !important;
+    line-height: 1.2 !important;
+    margin: 4px 2px !important;
     cursor: pointer;
-    border-radius: 20px;
+    border-radius: 20px !important;
     display: inline-block;
 }
 .pus_mass_forms select,
@@ -2478,12 +2498,12 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
     }
 
     /**
-     * Add Mass Edit selection checkboxes to product list items (idempotent).
+     * Add Mass Edit selection checkboxes in a dedicated top bar on product list cards (idempotent).
      */
     function addMassEditCheckboxes() {
         $("ul[id^='products_'].search_results > li, .products > li, #products_all > ul > li").each(function() {
             const $li = $(this);
-            if ($li.children(".pus_mass_checkbox").length) {
+            if ($li.find(".pus_mass_checkbox").length) {
                 return;
             }
             let barcode = $li.attr("data-code");
@@ -2500,7 +2520,11 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             if (!barcode) {
                 return;
             }
-            $li.prepend('<input class="pus_mass_checkbox" type="checkbox" value="' + escapeHtml(barcode) + '" title="Select for Mass Edit" />');
+            $li.prepend(
+                '<div class="pus_mass_card_bar">' +
+                '<input class="pus_mass_checkbox" type="checkbox" value="' + escapeHtml(barcode) + '" title="Select for Mass Edit" />' +
+                '</div>'
+            );
         });
     }
 
@@ -2519,9 +2543,9 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
 
         const panelHtml = `
             <div class="pus_mass_updater">
-                <button type="button" class="pus_mass_button" title="Mass Edit (Moderators)">
+                <div role="button" tabindex="0" class="pus_mass_button" title="Mass Edit (Moderators)">
                     <span class="material-icons">edit</span>
-                </button>
+                </div>
                 <div class="pus_mass_forms">
                     <div id="pus_mass_form">
                         <div class="pus_mass_forms_title">Mass Edit</div>
@@ -2619,6 +2643,11 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
                 $forms.hide();
                 $(this).removeClass("active");
                 localStorage.setItem("pus-mass-edit-visible", "false");
+            }
+        }).on("keydown", function(e) {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                $(this).trigger("click");
             }
         });
 
