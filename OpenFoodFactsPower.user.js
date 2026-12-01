@@ -546,15 +546,43 @@ textarea.monospace {
 .ul[id^='products_'].search_results a.with_barcode { margin-top: 0; padding-top: 0; }
 
 /* ----------------- Mass Edit (moderators only) ------------------------- */
+ul[id^='products_'].search_results > li.pus_has_mass_bar {
+    flex-direction: column;
+}
+ul[id^='products_'].search_results > li.pus_has_mass_bar > a.list_product_a {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+ul[id^='products_'].search_results > li.pus_has_mass_bar > .list_edit_link,
+ul[id^='products_'].search_results > li.pus_has_mass_bar > .list_hunger_games_logo_search,
+ul[id^='products_'].search_results > li.pus_has_mass_bar > .list_rotate_image_90,
+ul[id^='products_'].search_results > li.pus_has_mass_bar > .list_rotate_image_180,
+ul[id^='products_'].search_results > li.pus_has_mass_bar > .list_rotate_image_270 {
+    top: 2px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+}
 .pus_mass_card_bar {
     display: flex;
     align-items: center;
-    height: 26px;
-    padding: 2px 6px;
-    background-color: #f8f6f2;
-    border-bottom: 1px solid #e0ddd7;
-    border-radius: 4px 4px 0 0;
+    width: 100%;
+    height: 28px;
+    padding: 2px 8px;
+    background: repeating-linear-gradient(
+        -45deg,
+        #f5f2ed,
+        #f5f2ed 6px,
+        #ebe6de 6px,
+        #ebe6de 12px
+    );
+    border-bottom: 1px solid #d8d1c5;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
     box-sizing: border-box;
+    flex-shrink: 0;
 }
 .pus_mass_checkbox {
     margin: 0 !important;
@@ -2520,6 +2548,7 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             if (!barcode) {
                 return;
             }
+            $li.addClass("pus_has_mass_bar");
             $li.prepend(
                 '<div class="pus_mass_card_bar">' +
                 '<input class="pus_mass_checkbox" type="checkbox" value="' + escapeHtml(barcode) + '" title="Select for Mass Edit" />' +
