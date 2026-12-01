@@ -2,7 +2,7 @@
 // @name        Open Food Facts power user script
 // @description Helps power users in their day to day work. Key "?" shows help. This extension is a kind of sandbox to experiment features that could be added to Open Food Facts website.
 // @namespace   openfoodfacts.org
-// @version     2026-11-26T12:40
+// @version     2026-12-01T13:52
 // @include     https://*.openfoodfacts.org/*
 // @include     https://*.openproductsfacts.org/*
 // @include     https://*.openbeautyfacts.org/*
@@ -544,6 +544,148 @@ textarea.monospace {
 }
 
 .ul[id^='products_'].search_results a.with_barcode { margin-top: 0; padding-top: 0; }
+
+/* ----------------- Mass Edit (moderators only) ------------------------- */
+.pus_mass_checkbox {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 10;
+    transform: scale(1.3);
+    cursor: pointer;
+}
+.pus_mass_button {
+    position: fixed;
+    top: 35px;
+    right: 20px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    color: #341100;
+    border: 2px solid #341100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9999;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.pus_mass_button.active {
+    background-color: #341100;
+    color: #ffffff;
+}
+.pus_mass_forms {
+    display: none;
+    background-color: #ffffff;
+    padding: 16px;
+    color: #333333;
+    position: fixed;
+    top: 90px;
+    right: 20px;
+    width: 300px;
+    border-radius: 12px;
+    border: 1px solid #000000;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+    z-index: 9998;
+}
+.pus_mass_forms_title {
+    font-weight: bold;
+    margin-bottom: 8px;
+    color: #341100;
+}
+.pus_mass_upbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+    margin-bottom: 10px;
+}
+.pus_mass_upbar label {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+.pus_mass_btn {
+    background-color: #341100;
+    border: none;
+    color: #ffffff;
+    padding: 6px 12px;
+    text-align: center;
+    font-size: 13px;
+    margin: 4px 2px;
+    cursor: pointer;
+    border-radius: 20px;
+    display: inline-block;
+}
+.pus_mass_forms select,
+.pus_mass_forms input[type="text"] {
+    width: 100%;
+    padding: 6px;
+    margin-top: 4px;
+    margin-bottom: 8px;
+    box-sizing: border-box;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+.pus_mass_counter {
+    margin-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.pus_mass_badge_ok {
+    background-color: green;
+    color: #ffffff;
+    border-radius: 50%;
+    min-width: 22px;
+    padding: 2px 6px;
+    text-align: center;
+    font-size: 13px;
+}
+.pus_mass_badge_err {
+    background-color: red;
+    color: #ffffff;
+    border-radius: 50%;
+    min-width: 22px;
+    padding: 2px 6px;
+    text-align: center;
+    font-size: 13px;
+}
+.pus_mass_debug_log {
+    display: none;
+    margin-top: 10px;
+    max-height: 120px;
+    overflow-y: auto;
+    font-size: 11px;
+    background: #fff3f3;
+    border: 1px solid #ccc;
+    padding: 6px;
+    border-radius: 4px;
+    color: #333333;
+}
+.pus_folksonomy_suggestions {
+    position: absolute;
+    background: #ffffff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    z-index: 10000;
+    width: 240px;
+}
+.pus_folksonomy_suggestions div {
+    padding: 4px 8px;
+    cursor: pointer;
+}
+.pus_folksonomy_suggestions div:hover {
+    background-color: #f0f0f0;
+}
+.ui-autocomplete {
+    z-index: 10000 !important;
+}
 
 `;
 
@@ -1260,9 +1402,14 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             toggleAlwaysShowBarcodes();
         });
 
+        let isMassEditModerator = false;
+
         function refreshListButtons() {
             addCodesToProductList();
             showListButtons();
+            if (isMassEditModerator) {
+                addMassEditCheckboxes();
+            }
         }
 
         refreshListButtons();
@@ -1273,6 +1420,10 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             observer.observe(searchResults, { childList: true });
         }
         loadAlwaysShowBarcodesFromStorage();
+        initMassEditIfModerator(function() {
+            isMassEditModerator = true;
+            addMassEditCheckboxes();
+        });
 
         // Show an easier to read number of products
         /*
@@ -2290,6 +2441,432 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             let product_code = product_url.match(/\/([0-9]+)(\/|$)/); // find a number surrounded by slashes
             if (product_code && product_code[1]) {
                 $(this).attr('data-code', product_code[1]);
+            }
+        });
+    }
+
+    /**
+     * Check via /cgi/auth.pl?body=1 if the current user is a moderator (or admin),
+     * and initialize Mass Edit UI on product list pages only for moderators.
+     * @param {Function} onVerified - Callback invoked when moderator status is confirmed.
+     */
+    function initMassEditIfModerator(onVerified) {
+        if (!$(".products, .search_results").length) {
+            return;
+        }
+        $.getJSON("/cgi/auth.pl?body=1")
+            .done(function(data) {
+                const isModerator = Boolean(
+                    data &&
+                    data.status === 1 &&
+                    data.user &&
+                    (data.user.moderator === 1 || data.user.admin === 1)
+                );
+                if (!isModerator) {
+                    log("Mass Edit: disabled (user is not a moderator).");
+                    return;
+                }
+                log("Mass Edit: enabled for moderator " + (data.user_id || ""));
+                initMassEdit();
+                if (typeof onVerified === "function") {
+                    onVerified();
+                }
+            })
+            .fail(function(jqXHR, textStatus) {
+                log("Mass Edit: failed to check moderator status (" + textStatus + ").");
+            });
+    }
+
+    /**
+     * Add Mass Edit selection checkboxes to product list items (idempotent).
+     */
+    function addMassEditCheckboxes() {
+        $("ul[id^='products_'].search_results > li, .products > li, #products_all > ul > li").each(function() {
+            const $li = $(this);
+            if ($li.children(".pus_mass_checkbox").length) {
+                return;
+            }
+            let barcode = $li.attr("data-code");
+            if (!barcode) {
+                const href = $li.find("a").first().attr("href");
+                if (href) {
+                    const match = href.match(/\/([0-9]+)(\/|$)/);
+                    if (match && match[1]) {
+                        barcode = match[1];
+                        $li.attr("data-code", barcode);
+                    }
+                }
+            }
+            if (!barcode) {
+                return;
+            }
+            $li.prepend('<input class="pus_mass_checkbox" type="checkbox" value="' + escapeHtml(barcode) + '" title="Select for Mass Edit" />');
+        });
+    }
+
+    /**
+     * Initialize the Mass Edit floating panel, field toggles, autocomplete, and batch updater.
+     * Ported from https://github.com/openfoodfacts/OFFMassUpdate for moderators.
+     */
+    function initMassEdit() {
+        if ($(".pus_mass_updater").length) {
+            return;
+        }
+
+        const folksonomyApiUrl = "https://api.folksonomy.openfoodfacts.org";
+        const lang = $("html").attr("lang") || getSubdomainLanguageCode() || "en";
+        let selectedFieldAttr = "packaging";
+
+        const panelHtml = `
+            <div class="pus_mass_updater">
+                <button type="button" class="pus_mass_button" title="Mass Edit (Moderators)">
+                    <span class="material-icons">edit</span>
+                </button>
+                <div class="pus_mass_forms">
+                    <div id="pus_mass_form">
+                        <div class="pus_mass_forms_title">Mass Edit</div>
+                        <div class="pus_mass_upbar">
+                            <label for="pus_mass_select_all">
+                                <input type="checkbox" id="pus_mass_select_all" /> Select All
+                            </label>
+                            <button type="button" class="pus_mass_btn pus_mass_copy">Copy</button>
+                        </div>
+                        <label for="pus_mass_field">Field to update</label>
+                        <select id="pus_mass_field">
+                            <option value="add_packaging" data-field="packaging">Packaging (add)</option>
+                            <option value="add_brands" data-field="brands">Brands</option>
+                            <option value="add_categories" data-field="categories">Categories</option>
+                            <option value="add_labels" data-field="labels">Labels, certifications, rewards</option>
+                            <option value="add_origins" data-field="origins">Ingredients origins</option>
+                            <option value="add_manufacturing_places" data-field="manufacturing_places">Manufacturing places</option>
+                            <option value="add_purchase_places" data-field="purchase_places">Purchasing places</option>
+                            <option value="add_stores" data-field="stores">Stores</option>
+                            <option value="add_countries" data-field="countries">Purchasing countries</option>
+                            <option value="quantity" data-field="quantity">Quantity</option>
+                            <option value="product_type" data-field="product_type">Product type</option>
+                            <option value="folksonomy" data-field="folksonomy">Folksonomy property</option>
+                        </select>
+                        <div id="pus_mass_tags_wrap">
+                            <input type="text" id="pus_mass_tags" placeholder="Comma-separated tags..." autocomplete="off" />
+                        </div>
+                        <input type="text" id="pus_mass_quantity" placeholder="Quantity (e.g. 500 g)" style="display:none;" />
+                        <select id="pus_mass_product_type" style="display:none;">
+                            <option value="food">Food</option>
+                            <option value="beauty">Beauty</option>
+                            <option value="petfood">Pet Food</option>
+                            <option value="product">Product</option>
+                        </select>
+                        <div id="pus_mass_folksonomy_fields" style="display:none; position:relative;">
+                            <input type="text" id="pus_mass_folksonomy_key" placeholder="Property key" autocomplete="off" />
+                            <input type="text" id="pus_mass_folksonomy_value" placeholder="Property value" autocomplete="off" />
+                        </div>
+                        <button type="button" class="pus_mass_btn pus_mass_update">Update</button>
+                    </div>
+                    <div id="pus_mass_spinner" style="display:none;">
+                        <div>Remaining: <strong id="pus_mass_pending">0</strong></div>
+                        <div class="pus_mass_counter">Success <span id="pus_mass_success" class="pus_mass_badge_ok">0</span></div>
+                        <div class="pus_mass_counter">Failures <span id="pus_mass_failure" class="pus_mass_badge_err">0</span></div>
+                        <div id="pus_mass_debug_log" class="pus_mass_debug_log"></div>
+                        <button type="button" class="pus_mass_btn pus_mass_debug">Debug</button>
+                        <button type="button" id="pus_mass_back" class="pus_mass_btn" style="display:none;">&lt; Back</button>
+                    </div>
+                </div>
+            </div>`;
+
+        $("body").append(panelHtml);
+
+        function updateFieldVisibility(fieldAttr) {
+            selectedFieldAttr = fieldAttr || "packaging";
+            $("#pus_mass_tags_wrap").toggle(
+                selectedFieldAttr !== "quantity" &&
+                selectedFieldAttr !== "product_type" &&
+                selectedFieldAttr !== "folksonomy"
+            );
+            $("#pus_mass_quantity").toggle(selectedFieldAttr === "quantity");
+            $("#pus_mass_product_type").toggle(selectedFieldAttr === "product_type");
+            $("#pus_mass_folksonomy_fields").toggle(selectedFieldAttr === "folksonomy");
+        }
+
+        // Restore persisted state from localStorage
+        const savedField = localStorage.getItem("pus-mass-edit-field");
+        if (savedField) {
+            const $opt = $("#pus_mass_field > option[data-field='" + savedField + "']");
+            if ($opt.length) {
+                $opt.prop("selected", true);
+                updateFieldVisibility(savedField);
+            }
+        }
+        const savedTags = localStorage.getItem("pus-mass-edit-tags");
+        if (savedTags !== null) {
+            $("#pus_mass_tags").val(savedTags);
+        }
+        const savedQuantity = localStorage.getItem("pus-mass-edit-quantity");
+        if (savedQuantity !== null) {
+            $("#pus_mass_quantity").val(savedQuantity);
+        }
+        if (localStorage.getItem("pus-mass-edit-visible") === "true") {
+            $(".pus_mass_forms").show();
+            $(".pus_mass_button").addClass("active");
+        }
+
+        $(".pus_mass_button").on("click", function() {
+            const $forms = $(".pus_mass_forms");
+            if ($forms.is(":hidden")) {
+                $forms.show();
+                $(this).addClass("active");
+                localStorage.setItem("pus-mass-edit-visible", "true");
+            } else {
+                $forms.hide();
+                $(this).removeClass("active");
+                localStorage.setItem("pus-mass-edit-visible", "false");
+            }
+        });
+
+        $("#pus_mass_field").on("change", function() {
+            const fieldAttr = $(this).find(":selected").attr("data-field") || "packaging";
+            localStorage.setItem("pus-mass-edit-field", fieldAttr);
+            updateFieldVisibility(fieldAttr);
+        });
+
+        $("#pus_mass_tags").on("input change", function() {
+            localStorage.setItem("pus-mass-edit-tags", $(this).val());
+        });
+
+        $("#pus_mass_quantity").on("input change", function() {
+            localStorage.setItem("pus-mass-edit-quantity", $(this).val());
+        });
+
+        $("#pus_mass_select_all").on("change", function() {
+            $(".pus_mass_checkbox").prop("checked", $(this).is(":checked"));
+        });
+
+        $(".pus_mass_copy").on("click", function() {
+            const codes = $(".pus_mass_checkbox:checked").map(function() {
+                return $(this).val();
+            }).get().join("\n");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(codes)
+                    .then(function() { log("Mass Edit: copied selected barcodes to clipboard."); })
+                    .catch(function(err) { log("Mass Edit: clipboard copy failed: " + err); });
+            }
+        });
+
+        $(".pus_mass_debug").on("click", function() {
+            $("#pus_mass_debug_log").toggle();
+        });
+
+        $("#pus_mass_back").on("click", function() {
+            $("#pus_mass_back").hide();
+            $("#pus_mass_spinner").hide();
+            $("#pus_mass_select_all").prop("checked", false);
+            $("#pus_mass_form").show();
+            $("#pus_mass_debug_log").hide().empty();
+            $("#pus_mass_pending").text("0");
+            $("#pus_mass_success").text("0");
+            $("#pus_mass_failure").text("0");
+        });
+
+        $(".pus_mass_update").on("click", function() {
+            const $checked = $(".pus_mass_checkbox:checked");
+            if (!$checked.length) {
+                alert("Please select at least one product to update.");
+                return;
+            }
+
+            const selectedParam = $("#pus_mass_field").val();
+            const total = $checked.length;
+            let remaining = total;
+            let index = 0;
+
+            $("#pus_mass_pending").text(remaining);
+            $("#pus_mass_success").text("0");
+            $("#pus_mass_failure").text("0");
+            $("#pus_mass_debug_log").hide().empty();
+            $("#pus_mass_back").hide();
+            $("#pus_mass_form").hide();
+            $("#pus_mass_spinner").show();
+
+            function logMassError(barcode, msg) {
+                $("#pus_mass_debug_log").append(
+                    "<div><b>" + escapeHtml(barcode) + "</b>: " + escapeHtml(msg) + "</div>"
+                );
+            }
+
+            function finishOne(ok) {
+                if (ok) {
+                    $("#pus_mass_success").text(parseInt($("#pus_mass_success").text(), 10) + 1);
+                } else {
+                    $("#pus_mass_failure").text(parseInt($("#pus_mass_failure").text(), 10) + 1);
+                }
+                remaining--;
+                $("#pus_mass_pending").text(remaining);
+                if (remaining <= 0) {
+                    $("#pus_mass_back").show();
+                }
+            }
+
+            function sendNext() {
+                if (index >= $checked.length) {
+                    return;
+                }
+                const $cb = $($checked[index]);
+                index++;
+                const barcode = $cb.val();
+                $cb.prop("checked", false);
+
+                if (selectedFieldAttr === "folksonomy") {
+                    $.ajax({
+                        type: "POST",
+                        url: folksonomyApiUrl + "/product",
+                        contentType: "application/json",
+                        data: JSON.stringify({
+                            product: barcode,
+                            k: $("#pus_mass_folksonomy_key").val(),
+                            v: $("#pus_mass_folksonomy_value").val(),
+                            version: 1
+                        }),
+                        success: function() { finishOne(true); },
+                        error: function(xhr) {
+                            let errMsg = xhr.status + " " + xhr.statusText;
+                            if (xhr.responseJSON && xhr.responseJSON.detail) {
+                                errMsg += " - " + JSON.stringify(xhr.responseJSON.detail);
+                            } else if (xhr.responseText) {
+                                errMsg += " - " + xhr.responseText.substring(0, 200);
+                            }
+                            logMassError(barcode, errMsg);
+                            finishOne(false);
+                        },
+                        complete: function() {
+                            setTimeout(sendNext, 1000);
+                        }
+                    });
+                } else {
+                    let fieldValue;
+                    if (selectedFieldAttr === "product_type") {
+                        fieldValue = $("#pus_mass_product_type").val();
+                    } else if (selectedFieldAttr === "quantity") {
+                        fieldValue = $("#pus_mass_quantity").val();
+                    } else {
+                        fieldValue = $("#pus_mass_tags").val();
+                    }
+                    const comment = "Updated via Open Food Facts Power User Script (Mass Edit)";
+                    const remoteUrl = "/cgi/product_jqm2.pl?code=" + encodeURIComponent(barcode) +
+                        "&lc=" + encodeURIComponent(lang) +
+                        "&comment=" + encodeURIComponent(comment) +
+                        "&" + encodeURIComponent(selectedParam) + "=" + encodeURIComponent(fieldValue);
+
+                    log("Mass Edit: updating " + barcode);
+                    $.ajax({
+                        type: "GET",
+                        url: remoteUrl,
+                        success: function() { finishOne(true); },
+                        error: function(xhr) {
+                            const detail = xhr.responseText ? " - " + xhr.responseText.substring(0, 200) : "";
+                            logMassError(barcode, xhr.status + " " + xhr.statusText + detail);
+                            finishOne(false);
+                        },
+                        complete: function() {
+                            setTimeout(sendNext, 1000);
+                        }
+                    });
+                }
+            }
+
+            sendNext();
+        });
+
+        // Multi-value comma-separated jQuery UI autocomplete for tag fields
+        if ($.fn.autocomplete) {
+            $("#pus_mass_tags").autocomplete({
+                minLength: 2,
+                source: function(request, response) {
+                    const terms = request.term.split(/,\s*/);
+                    const lastTerm = terms[terms.length - 1];
+                    if (!lastTerm || lastTerm.length < 2) {
+                        response([]);
+                        return;
+                    }
+                    const suggestUrl = "/cgi/suggest.pl?lc=" + encodeURIComponent(lang) +
+                        "&tagtype=" + encodeURIComponent(selectedFieldAttr) +
+                        "&string=" + encodeURIComponent(lastTerm);
+                    $.get(suggestUrl, function(data) {
+                        response(data);
+                    });
+                },
+                focus: function() {
+                    return false;
+                },
+                select: function(event, ui) {
+                    const terms = this.value.split(/,\s*/);
+                    terms.pop();
+                    terms.push(ui.item.value);
+                    terms.push("");
+                    this.value = terms.join(", ");
+                    $(this).trigger("change");
+                    return false;
+                }
+            });
+        }
+
+        // Folksonomy key & value autocomplete
+        $("#pus_mass_folksonomy_key").on("input", function() {
+            const term = $(this).val();
+            if (term.length < 2) {
+                $(".pus_folksonomy_suggestions.key_suggestions").remove();
+                return;
+            }
+            $.get(folksonomyApiUrl + "/keys", function(data) {
+                $(".pus_folksonomy_suggestions.key_suggestions").remove();
+                if (!Array.isArray(data)) { return; }
+                const filtered = data.filter(function(item) {
+                    return item.k && item.k.toLowerCase().indexOf(term.toLowerCase()) !== -1;
+                }).slice(0, 10);
+                if (!filtered.length) { return; }
+                let html = '<div class="pus_folksonomy_suggestions key_suggestions">';
+                filtered.forEach(function(item) {
+                    const safe = escapeHtml(item.k);
+                    html += '<div data-value="' + safe + '">' + safe + "</div>";
+                });
+                html += "</div>";
+                $("#pus_mass_folksonomy_key").after(html);
+                $(".key_suggestions div").on("click", function() {
+                    $("#pus_mass_folksonomy_key").val($(this).attr("data-value"));
+                    $(".pus_folksonomy_suggestions.key_suggestions").remove();
+                });
+            });
+        });
+
+        $("#pus_mass_folksonomy_value").on("input", function() {
+            const term = $(this).val();
+            const key = $("#pus_mass_folksonomy_key").val();
+            if (term.length < 2 || !key) {
+                $(".pus_folksonomy_suggestions.value_suggestions").remove();
+                return;
+            }
+            $.get(folksonomyApiUrl + "/keys/" + encodeURIComponent(key), function(data) {
+                $(".pus_folksonomy_suggestions.value_suggestions").remove();
+                if (!Array.isArray(data)) { return; }
+                const filtered = data.filter(function(item) {
+                    return item.v && item.v.toLowerCase().indexOf(term.toLowerCase()) !== -1;
+                }).slice(0, 10);
+                if (!filtered.length) { return; }
+                let html = '<div class="pus_folksonomy_suggestions value_suggestions">';
+                filtered.forEach(function(item) {
+                    const safe = escapeHtml(item.v);
+                    html += '<div data-value="' + safe + '">' + safe + "</div>";
+                });
+                html += "</div>";
+                $("#pus_mass_folksonomy_value").after(html);
+                $(".value_suggestions div").on("click", function() {
+                    $("#pus_mass_folksonomy_value").val($(this).attr("data-value"));
+                    $(".pus_folksonomy_suggestions.value_suggestions").remove();
+                });
+            });
+        });
+
+        $(document).on("click", function(e) {
+            if (!$(e.target).closest("#pus_mass_folksonomy_fields").length) {
+                $(".pus_folksonomy_suggestions").remove();
             }
         });
     }
