@@ -70,6 +70,33 @@
     var version_date;
     var proPlatform = false;     // TODO: to be included in isPageType()
     const pageType = isPageType(); // test page type
+
+    function addHomepageRecentChangesLink() {
+        if (pageType !== "list" || window.location.pathname !== "/" ||
+            window.location.search !== "") return;
+        const main = document.getElementById("main_column");
+        if (!main || document.getElementById("pus-home-recent-changes")) return;
+        // Do not duplicate a native link or one added by the legacy sidebar.
+        if (Array.from(document.querySelectorAll("a[href]")).some(link => {
+            try {
+                const target = new URL(link.href, document.URL);
+                return target.origin === window.location.origin &&
+                    target.pathname === "/cgi/recent_changes.pl";
+            } catch {
+                // An unrelated malformed anchor must not stop script initialization.
+                return false;
+            }
+        })) return;
+        const paragraph = document.createElement("p");
+        paragraph.id = "pus-home-recent-changes";
+        const link = document.createElement("a");
+        link.className = "button tiny round secondary label";
+        // Root-relative URL preserves the current country/language hostname.
+        link.href = "/cgi/recent_changes.pl?page=1&page_size=100";
+        link.textContent = "Recent Changes";
+        paragraph.appendChild(link);
+        main.prepend(paragraph);
+    }
     const corsProxyURL = "";
     log("2026-05-20T05:43 - mode: " + pageType);
 
@@ -657,6 +684,9 @@ textarea.monospace {
         );*/
     }
 
+
+    // Run after the legacy sidebar so its link is also detected.
+    addHomepageRecentChangesLink();
 
     // Add external link to ingredient so it opens in a new window
     if (pageType === "ingredients"){
