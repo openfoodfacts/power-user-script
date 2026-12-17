@@ -2,7 +2,7 @@
 // @name        Open Food Facts power user script
 // @description Helps power users in their day to day work. Key "?" shows help. This extension is a kind of sandbox to experiment features that could be added to Open Food Facts website.
 // @namespace   openfoodfacts.org
-// @version     2026-12-01T13:52
+// @version     2026-12-17T16:32
 // @include     https://*.openfoodfacts.org/*
 // @include     https://*.openproductsfacts.org/*
 // @include     https://*.openbeautyfacts.org/*
@@ -2569,6 +2569,34 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
         const folksonomyApiUrl = "https://api.folksonomy.openfoodfacts.org";
         const lang = $("html").attr("lang") || getSubdomainLanguageCode() || "en";
         let selectedFieldAttr = "packaging";
+        let folksonomyToken = null;
+
+        function withFolksonomyToken(onReady, onError) {
+            if (folksonomyToken) {
+                onReady(folksonomyToken);
+                return;
+            }
+            $.ajax({
+                type: "POST",
+                url: folksonomyApiUrl + "/auth_by_cookie",
+                xhrFields: { withCredentials: true },
+                success: function(res) {
+                    if (res && res.access_token) {
+                        folksonomyToken = res.access_token;
+                        onReady(folksonomyToken);
+                    } else {
+                        onError("Missing access_token from /auth_by_cookie");
+                    }
+                },
+                error: function(xhr) {
+                    let errMsg = xhr.status + " " + xhr.statusText;
+                    if (xhr.responseText) {
+                        errMsg += " - " + xhr.responseText.substring(0, 200);
+                    }
+                    onError(errMsg);
+                }
+            });
+        }
 
         const panelHtml = `
             <div class="pus_mass_updater">
@@ -2732,6 +2760,41 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
             }
 
             const selectedParam = $("#pus_mass_field").val();
+            const fieldLabel = $("#pus_mass_field option:selected").text();
+            let summaryValue = "";
+
+            if (selectedFieldAttr === "quantity") {
+                summaryValue = ($("#pus_mass_quantity").val() || "").trim();
+                if (!summaryValue) {
+                    alert("Please enter a quantity value.");
+                    return;
+                }
+            } else if (selectedFieldAttr === "product_type") {
+                summaryValue = $("#pus_mass_product_type").val();
+                if (!summaryValue) {
+                    alert("Please select a product type.");
+                    return;
+                }
+            } else if (selectedFieldAttr === "folksonomy") {
+                const fkKey = ($("#pus_mass_folksonomy_key").val() || "").trim();
+                const fkVal = ($("#pus_mass_folksonomy_value").val() || "").trim();
+                if (!fkKey || !fkVal) {
+                    alert("Please enter both a Folksonomy property key and value.");
+                    return;
+                }
+                summaryValue = fkKey + " = " + fkVal;
+            } else {
+                summaryValue = ($("#pus_mass_tags").val() || "").trim();
+                if (!summaryValue) {
+                    alert("Please enter at least one tag.");
+                    return;
+                }
+            }
+
+            if (!confirm("Update " + fieldLabel + " (" + summaryValue + ") on " + $checked.length + " selected product(s)?")) {
+                return;
+            }
+
             const total = $checked.length;
             let remaining = total;
             let index = 0;
@@ -2773,39 +2836,52 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
                 $cb.prop("checked", false);
 
                 if (selectedFieldAttr === "folksonomy") {
-                    $.ajax({
-                        type: "POST",
-                        url: folksonomyApiUrl + "/product",
-                        contentType: "application/json",
-                        data: JSON.stringify({
-                            product: barcode,
-                            k: $("#pus_mass_folksonomy_key").val(),
-                            v: $("#pus_mass_folksonomy_value").val(),
-                            version: 1
-                        }),
-                        success: function() { finishOne(true); },
-                        error: function(xhr) {
-                            let errMsg = xhr.status + " " + xhr.statusText;
-                            if (xhr.responseJSON && xhr.responseJSON.detail) {
-                                errMsg += " - " + JSON.stringify(xhr.responseJSON.detail);
-                            } else if (xhr.responseText) {
-                                errMsg += " - " + xhr.responseText.substring(0, 200);
-                            }
-                            logMassError(barcode, errMsg);
-                            finishOne(false);
+                    withFolksonomyToken(
+                        function(token) {
+                            $.ajax({
+                                type: "POST",
+                                url: folksonomyApiUrl + "/product",
+                                headers: { Authorization: "Bearer " + token },
+                                contentType: "application/json",
+                                data: JSON.stringify({
+                                    product: barcode,
+                                    k: ($("#pus_mass_folksonomy_key").val() || "").trim(),
+                                    v: ($("#pus_mass_folksonomy_value").val() || "").trim(),
+                                    version: 1
+                                }),
+                                success: function() { finishOne(true); },
+                                error: function(xhr) {
+                                    if (xhr.status === 401) {
+                                        folksonomyToken = null;
+                                    }
+                                    let errMsg = xhr.status + " " + xhr.statusText;
+                                    if (xhr.responseJSON && xhr.responseJSON.detail) {
+                                        errMsg += " - " + JSON.stringify(xhr.responseJSON.detail);
+                                    } else if (xhr.responseText) {
+                                        errMsg += " - " + xhr.responseText.substring(0, 200);
+                                    }
+                                    logMassError(barcode, errMsg);
+                                    finishOne(false);
+                                },
+                                complete: function() {
+                                    setTimeout(sendNext, 1000);
+                                }
+                            });
                         },
-                        complete: function() {
+                        function(authErr) {
+                            logMassError(barcode, "Folksonomy auth failed: " + authErr);
+                            finishOne(false);
                             setTimeout(sendNext, 1000);
                         }
-                    });
+                    );
                 } else {
                     let fieldValue;
                     if (selectedFieldAttr === "product_type") {
                         fieldValue = $("#pus_mass_product_type").val();
                     } else if (selectedFieldAttr === "quantity") {
-                        fieldValue = $("#pus_mass_quantity").val();
+                        fieldValue = ($("#pus_mass_quantity").val() || "").trim();
                     } else {
-                        fieldValue = $("#pus_mass_tags").val();
+                        fieldValue = ($("#pus_mass_tags").val() || "").trim();
                     }
                     const comment = "Updated via Open Food Facts Power User Script (Mass Edit)";
                     const remoteUrl = "/cgi/product_jqm2.pl?code=" + encodeURIComponent(barcode) +
@@ -2817,7 +2893,16 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
                     $.ajax({
                         type: "GET",
                         url: remoteUrl,
-                        success: function() { finishOne(true); },
+                        dataType: "json",
+                        success: function(data) {
+                            if (data && data.status === 1) {
+                                finishOne(true);
+                            } else {
+                                const msg = (data && (data.status_verbose || data.error)) || JSON.stringify(data) || "Unexpected response";
+                                logMassError(barcode, msg);
+                                finishOne(false);
+                            }
+                        },
                         error: function(xhr) {
                             const detail = xhr.responseText ? " - " + xhr.responseText.substring(0, 200) : "";
                             logMassError(barcode, xhr.status + " " + xhr.statusText + detail);
@@ -2901,7 +2986,7 @@ ul#products_match_all > li > a > span { display: table-cell; width:   70%;  vert
                 $(".pus_folksonomy_suggestions.value_suggestions").remove();
                 return;
             }
-            $.get(folksonomyApiUrl + "/keys/" + encodeURIComponent(key), function(data) {
+            $.get(folksonomyApiUrl + "/values/" + encodeURIComponent(key) + "?q=" + encodeURIComponent(term) + "&limit=10", function(data) {
                 $(".pus_folksonomy_suggestions.value_suggestions").remove();
                 if (!Array.isArray(data)) { return; }
                 const filtered = data.filter(function(item) {
